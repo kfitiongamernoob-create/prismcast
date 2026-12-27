@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="th" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PrismCast</title>
+  <style>
+    :root {
+      --bg: #0f0f12;
+      --surface: rgba(28, 28, 34, 0.78);
+      --surface-solid: #1c1c22;
+      --border: rgba(255, 255, 255, 0.12);
+      --text: #f5f5f7;
+      --text-muted: #98989f;
+      --accent: #0a84ff;
+      --accent-hover: #409cff;
+      --danger: #ff453a;
+      --radius: 16px;
+      --blur: blur(22px);
+    }
+    [data-theme="light"] {
+      --bg: #f2f2f7;
+      --surface: rgba(255, 255, 255, 0.82);
+      --surface-solid: #ffffff;
+      --border: rgba(0, 0, 0, 0.1);
+      --text: #1c1c1e;
+      --text-muted: #6e6e73;
+      --accent: #007aff;
+      --accent-hover: #0062cc;
+    }
+    * { box-sizing: border-box; user-select: none; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable", "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: background 0.25s ease, color 0.25s ease;
+    }
+    .stage { position: relative; flex: 1; background: #000; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+    .empty-state { position: absolute; text-align: center; color: #a1a1a6; pointer-events: none; }
+    .empty-state h2 { margin: 0 0 8px; font-weight: 600; color: #f5f5f7; }
+    .empty-state p { margin: 0; font-size: 14px; }
+    .hud {
+      position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%);
+      display: flex; align-items: center; gap: 10px; padding: 10px 16px;
+      background: var(--surface); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
+      border: 1px solid var(--border); border-radius: 999px;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+      transition: opacity 0.3s ease, transform 0.3s ease; z-index: 20;
+    }
+    .hud.hidden { opacity: 0; transform: translate(-50%, 16px); pointer-events: none; }
+    button, select, input { font-family: inherit; font-size: 13px; color: var(--text); }
+    .btn { border: none; background: transparent; padding: 8px 14px; border-radius: 999px; cursor: pointer; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; transition: background 0.18s ease, transform 0.1s ease; }
+    .btn:hover { background: rgba(128, 128, 128, 0.2); }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-danger { color: var(--danger); }
+    .divider { width: 1px; height: 22px; background: var(--border); }
+    .drawer {
+      position: fixed; top: 16px; right: 16px; bottom: 16px; width: 390px; max-width: calc(100vw - 32px);
+      background: var(--surface); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
+      border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+      padding: 20px; overflow-y: auto; z-index: 30; transform: translateX(440px);
+      transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .drawer.open { transform: translateX(0); }
+    .drawer-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+    .drawer-header h3 { margin: 0; font-size: 18px; font-weight: 600; }
+    .section { margin-bottom: 18px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
+    .section:last-child { border-bottom: none; }
+    .section-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin: 0 0 10px; font-weight: 600; }
+    label { display: block; font-size: 13px; margin: 10px 0 6px; color: var(--text-muted); }
+    select, input[type="text"], input[type="url"] { width: 100%; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-solid); outline: none; }
+    select:focus, input:focus { border-color: var(--accent); }
+    .segmented { display: grid; grid-template-columns: 1fr 1fr; background: rgba(128, 128, 128, 0.16); padding: 3px; border-radius: 10px; gap: 4px; }
+    .segmented button { border: none; background: transparent; padding: 7px; border-radius: 8px; cursor: pointer; font-weight: 500; }
+    .segmented button.active { background: var(--surface-solid); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18); }
+    .row { display: flex; gap: 8px; align-items: center; }
+    .row > * { flex: 1; }
+    .preset-item { display: flex; align-items: center; justify-content: space-between; padding: 9px 12px; border-radius: 10px; background: rgba(128, 128, 128, 0.12); margin-top: 8px; font-size: 13px; }
+    .badge { font-size: 10px; padding: 2px 7px; border-radius: 999px; background: var(--accent); color: #fff; margin-left: 6px; }
+    .status-toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); padding: 9px 16px; border-radius: 999px; background: var(--surface); backdrop-filter: var(--blur); border: 1px solid var(--border); font-size: 13px; opacity: 0; pointer-events: none; transition: opacity 0.25s ease; z-index: 40; }
+    .status-toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="status-toast" id="toast"></div>
+  <div class="stage" id="stage">
+    <video id="player" autoplay playsinline></video>
+    <div class="empty-state" id="emptyState">
+      <h2>PrismCast</h2>
+      <p>กดปุ่ม "ตั้งค่า" ด้านล่างเพื่อเลือก Capture Card หรือลิงก์ IP / URL</p>
+    </div>
+    <div class="hud" id="hud">
+      <button class="btn btn-primary" id="btnStart">▶ เชื่อมต่อ</button>
+      <button class="btn" id="btnStop">■ หยุด</button>
+      <div class="divider"></div>
+      <span style="font-size:12px; color:var(--text-muted)">🔊</span>
+      <input type="range" id="volumeSlider" min="0" max="1" step="0.05" value="1" style="width:90px" />
+      <div class="divider"></div>
+      <button class="btn" id="btnFullscreen">⛶ เต็มจอ</button>
+      <button class="btn" id="btnSettings">⚙ ตั้งค่า</button>
+    </div>
+  </div>
+  <aside class="drawer" id="drawer">
+    <div class="drawer-header">
+      <h3>ตั้งค่า PrismCast</h3>
+      <button class="btn" id="btnCloseDrawer">✕</button>
+    </div>
+    <div class="section">
+      <div class="section-title">แหล่งสัญญาณภาพและเสียง</div>
+      <div class="segmented">
+        <button id="modeCapture" class="active">Capture Card</button>
+        <button id="modeUrl">IP / URL Stream</button>
+      </div>
+      <div id="captureFields">
+        <label>อุปกรณ์รับภาพ (Capture Card)</label>
+        <select id="videoSelect"></select>
+        <label>แหล่งเสียงเข้า (Capture Audio)</label>
+        <select id="audioInSelect"></select>
+        <div class="row">
+          <div>
+            <label>ความละเอียด</label>
+            <select id="resSelect">
+              <option value="1920x1080">1080p (Full HD)</option>
+              <option value="3840x2160">4K (UHD)</option>
+              <option value="1280x720">720p (HD)</option>
+            </select>
+          </div>
+          <div>
+            <label>เฟรมเรต (FPS)</label>
+            <select id="fpsSelect">
+              <option value="60">60 FPS</option>
+              <option value="30">30 FPS</option>
+              <option value="120">120 FPS</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <div id="urlFields" style="display:none">
+        <label>ลิงก์สตรีม (HTTP / MP4 / WebM / IP Stream)</label>
+        <input type="url" id="streamUrl" placeholder="http://192.168.1.50:8080/video" />
+      </div>
+      <label>ช่องเสียงออก (Audio Output)</label>
+      <select id="audioOutSelect"></select>
+      <label style="display:flex; align-items:center; gap:8px; cursor:pointer; color:var(--text); margin-top:12px;">
+        <input type="checkbox" id="chkStartFs" /> เปิดแบบเต็มจออัตโนมัติเมื่อโหลดพรีเซ็ต
+      </label>
+    </div>
+    <div class="section">
+      <div class="section-title">พรีเซ็ต (บันทึกถาวร & โหลดอัตโนมัติ)</div>
+      <div class="row">
+        <input type="text" id="presetName" placeholder="ชื่อพรีเซ็ต เช่น PS5 1080p60" />
+        <button class="btn btn-primary" id="btnSavePreset" style="flex:0 0 auto">บันทึก</button>
+      </div>
+      <div id="presetList"></div>
+    </div>
+    <div class="section">
+      <div class="section-title">ธีมหน้าตาโปรแกรม</div>
+      <div class="segmented">
+        <button id="themeDark" class="active">🌙 โหมดมืด</button>
+        <button id="themeLight">☀️ โหมดสว่าง</button>
+      </div>
+    </div>
+    <div class="section">
+      <div class="section-title">อัปเดตโปรแกรม (GitHub Releases)</div>
+      <label>ชื่อ GitHub Repo (รูปแบบ: username/prismcast)</label>
+      <input type="text" id="githubRepo" placeholder="yourname/prismcast" />
+      <div class="row" style="margin-top:10px">
+        <button class="btn btn-primary" id="btnCheckUpdate">↻ เช็กและอัปเดตโปรแกรม</button>
+      </div>
+      <p id="updateStatus" style="font-size:12px; color:var(--text-muted); margin:8px 0 0">เวอร์ชันปัจจุบัน: v1.0.0</p>
+    </div>
+  </aside>
+  <script>
+    const APP_VERSION = "1.0.0";
+    const invoke = window.__TAURI__?.core?.invoke;
+    const state = { mode: "capture", stream: null, config: { theme: "dark", github_repo: "", default_preset_id: null, presets: [] } };
+    const $ = (id) => document.getElementById(id);
+    const player = $("player");
+    function toast(msg) { const el = $("toast"); el.textContent = msg; el.classList.add("show"); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("show"), 2600); }
+    let hudTimer;
+    function showHud() { $("hud").classList.remove("hidden"); clearTimeout(hudTimer); hudTimer = setTimeout(() => { if (!$("drawer").classList.contains("open")) $("hud").classList.add("hidden"); }, 2800); }
+    document.addEventListener("mousemove", showHud);
+    async function loadDevices() {
+      try {
+        await navigator.mediaDevices.getUserMedia({ video: true, audio: true }).then(s => s.getTracks().forEach(t => t.stop())).catch(() => {});
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const fill = (sel, items, fallback) => {
+          sel.innerHTML = "";
+          if (!items.length) { sel.innerHTML = `<option value="">${fallback}</option>`; return; }
+          items.forEach((d, i) => { const opt = document.createElement("option"); opt.value = d.deviceId; opt.textContent = d.label || `${fallback} #${i + 1}`; sel.appendChild(opt); });
+        };
+        fill($("videoSelect"), devices.filter(d => d.kind === "videoinput"), "ไม่พบ Capture Card");
+        fill($("audioInSelect"), devices.filter(d => d.kind === "audioinput"), "ไม่พบแหล่งเสียงเข้า");
+        fill($("audioOutSelect"), devices.filter(d => d.kind === "audiooutput"), "ลำโพงหลักของระบบ");
+      } catch (e) { toast("ไม่สามารถอ่านรายชื่ออุปกรณ์ได้"); }
+    }
+    async function applyAudioOutput(deviceId) { if (typeof player.setSinkId === "function" && deviceId) { try { await player.setSinkId(deviceId); } catch {} } }
+    async function startStream() {
+      stopStream();
+      if (state.mode === "capture") {
+        const [w, h] = $("resSelect").value.split("x").map(Number);
+        const fps = Number($("fpsSelect").value);
+        try {
+          const constraints = {
+            video: { deviceId: $("videoSelect").value ? { exact: $("videoSelect").value } : undefined, width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: fps } },
+            audio: $("audioInSelect").value ? { deviceId: { exact: $("audioInSelect").value }, echoCancellation: false, noiseSuppression: false, autoGainControl: false } : false
+          };
+          state.stream = await navigator.mediaDevices.getUserMedia(constraints);
+          player.srcObject = state.stream; player.src = "";
+          await applyAudioOutput($("audioOutSelect").value);
+          $("emptyState").style.display = "none"; toast("เชื่อมต่อ Capture Card แล้ว");
+        } catch (err) { toast("เชื่อมต่อไม่ได้: " + err.message); }
+      } else {
+        const url = $("streamUrl").value.trim();
+        if (!url) return toast("กรุณาใส่ลิงก์ IP / URL ก่อน");
+        player.srcObject = null; player.src = url;
+        await applyAudioOutput($("audioOutSelect").value);
+        player.play().catch(() => toast("เปิดลิงก์สตรีมไม่สำเร็จ"));
+        $("emptyState").style.display = "none"; toast("กำลังเล่นสตรีมจาก URL");
+      }
+    }
+    function stopStream() { if (state.stream) { state.stream.getTracks().forEach(t => t.stop()); state.stream = null; } player.srcObject = null; player.src = ""; $("emptyState").style.display = "block"; }
+    function applyTheme(theme) { document.documentElement.setAttribute("data-theme", theme); $("themeDark").classList.toggle("active", theme === "dark"); $("themeLight").classList.toggle("active", theme === "light"); state.config.theme = theme; persistConfig(); }
+    function setMode(mode) { state.mode = mode; $("modeCapture").classList.toggle("active", mode === "capture"); $("modeUrl").classList.toggle("active", mode === "url"); $("captureFields").style.display = mode === "capture" ? "block" : "none"; $("urlFields").style.display = mode === "url" ? "block" : "none"; }
+    async function persistConfig() { state.config.github_repo = $("githubRepo").value.trim(); if (invoke) await invoke("save_config", { config: state.config }).catch(() => {}); else localStorage.setItem("prismcast_config", JSON.stringify(state.config)); }
+    async function initConfig() {
+      if (invoke) state.config = await invoke("load_config").catch(() => state.config);
+      else { const raw = localStorage.getItem("prismcast_config"); if (raw) state.config = JSON.parse(raw); }
+      applyTheme(state.config.theme || "dark");
+      $("githubRepo").value = state.config.github_repo || "";
+      renderPresets();
+      if (state.config.default_preset_id) { const def = state.config.presets.find(p => p.id === state.config.default_preset_id); if (def) applyPreset(def, true); }
+    }
+    function applyPreset(p, autoStart = false) {
+      setMode(p.mode);
+      if (p.video_device_id) $("videoSelect").value = p.video_device_id;
+      if (p.audio_input_id) $("audioInSelect").value = p.audio_input_id;
+      if (p.audio_output_id) $("audioOutSelect").value = p.audio_output_id;
+      $("streamUrl").value = p.stream_url || ""; $("resSelect").value = p.resolution || "1920x1080";
+      $("fpsSelect").value = String(p.fps || 60); $("volumeSlider").value = String(p.volume ?? 1);
+      player.volume = p.volume ?? 1; $("chkStartFs").checked = !!p.start_fullscreen;
+      if (autoStart) { startStream(); if (p.start_fullscreen && invoke) invoke("set_fullscreen", { enable: true }).catch(() => {}); }
+    }
+    function renderPresets() {
+      const box = $("presetList"); box.innerHTML = "";
+      state.config.presets.forEach(p => {
+        const isDef = p.id === state.config.default_preset_id;
+        const row = document.createElement("div"); row.className = "preset-item";
+        row.innerHTML = `<div><strong>${p.name}</strong>${isDef ? '<span class="badge">เปิดอัตโนมัติ</span>' : ''}</div><div style="display:flex; gap:4px;"><button class="btn" data-act="use">ใช้</button><button class="btn" data-act="def">ตั้งหลัก</button><button class="btn btn-danger" data-act="del">ลบ</button></div>`;
+        row.querySelector('[data-act="use"]').onclick = () => { applyPreset(p, true); toast("โหลดพรีเซ็ต " + p.name); };
+        row.querySelector('[data-act="def"]').onclick = () => { state.config.default_preset_id = p.id; persistConfig(); renderPresets(); toast("ตั้งเป็นพรีเซ็ตเริ่มต้นแล้ว"); };
+        row.querySelector('[data-act="del"]').onclick = () => { state.config.presets = state.config.presets.filter(x => x.id !== p.id); if (state.config.default_preset_id === p.id) state.config.default_preset_id = null; persistConfig(); renderPresets(); };
+        box.appendChild(row);
+      });
+    }
+    async function checkUpdate() {
+      const repo = $("githubRepo").value.trim();
+      if (!repo) return toast("กรุณาใส่ชื่อ GitHub Repo ก่อน");
+      persistConfig(); $("updateStatus").textContent = "กำลังตรวจสอบเวอร์ชันล่าสุดบน GitHub...";
+      try {
+        const res = await fetch(`https://api.github.com/repos/${repo}/releases/latest`);
+        if (!res.ok) throw new Error("ไม่พบ Release บน GitHub");
+        const data = await res.json();
+        const latest = (data.tag_name || "").replace(/^v/, "");
+        if (latest && latest !== APP_VERSION) {
+          const exe = (data.assets || []).find(a => a.name.endsWith(".exe"));
+          $("updateStatus").textContent = `พบเวอร์ชันใหม่ v${latest}!`;
+          if (exe && invoke) { const msg = await invoke("download_and_install_update", { downloadUrl: exe.browser_download_url }); toast(msg); }
+          else window.open(data.html_url, "_blank");
+        } else { $("updateStatus").textContent = `คุณใช้เวอร์ชันล่าสุดแล้ว (v${APP_VERSION})`; toast("โปรแกรมเป็นเวอร์ชันล่าสุดแล้ว"); }
+      } catch (e) { $("updateStatus").textContent = "ตรวจสอบไม่สำเร็จ: " + e.message; }
+    }
+    $("btnStart").onclick = startStream; $("btnStop").onclick = stopStream;
+    $("btnSettings").onclick = () => $("drawer").classList.toggle("open");
+    $("btnCloseDrawer").onclick = () => $("drawer").classList.remove("open");
+    $("modeCapture").onclick = () => setMode("capture"); $("modeUrl").onclick = () => setMode("url");
+    $("themeDark").onclick = () => applyTheme("dark"); $("themeLight").onclick = () => applyTheme("light");
+    $("audioOutSelect").onchange = (e) => applyAudioOutput(e.target.value);
+    $("volumeSlider").oninput = (e) => { player.volume = Number(e.target.value); };
+    $("githubRepo").onchange = persistConfig; $("btnCheckUpdate").onclick = checkUpdate;
+    $("btnFullscreen").onclick = async () => { if (invoke) await invoke("toggle_fullscreen").catch(() => {}); else if (!document.fullscreenElement) document.documentElement.requestFullscreen(); else document.exitFullscreen(); };
+    $("btnSavePreset").onclick = () => {
+      const name = $("presetName").value.trim() || `พรีเซ็ต ${state.config.presets.length + 1}`;
+      const preset = { id: String(Date.now()), name, mode: state.mode, video_device_id: $("videoSelect").value, audio_input_id: $("audioInSelect").value, audio_output_id: $("audioOutSelect").value, stream_url: $("streamUrl").value.trim(), resolution: $("resSelect").value, fps: Number($("fpsSelect").value), volume: Number($("volumeSlider").value), start_fullscreen: $("chkStartFs").checked };
+      state.config.presets.push(preset); if (!state.config.default_preset_id) state.config.default_preset_id = preset.id;
+      $("presetName").value = ""; persistConfig(); renderPresets(); toast("บันทึกพรีเซ็ตเรียบร้อย");
+    };
+    (async () => { await loadDevices(); await initConfig(); showHud(); })();
+  </script>
+</body>
+</html>
